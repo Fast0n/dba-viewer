@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  viewer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24" }
+      - name: Build dba-viewer (tutti i sistemi) + dba2mp4 (Windows, Linux)
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q g++-mingw-w64-x86-64-posix
+          ./build.sh "${GITHUB_REF_NAME}"
+      - uses: actions/upload-artifact@v4
+        with: { name: linux-build, path: dist/* }
+
+  dba2mp4-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dba2mp4 (universale arm64 + x86_64)
+        run: |
+          mkdir -p dist
+          clang++ -O3 -std=c++17 -arch arm64 -arch x86_64 -mmacosx-version-min=10.15 \
+            -o dist/dba2mp4-macos-universal tools/dba2mp4/dba2mp4.cpp
+          lipo -info dist/dba2mp4-macos-universal
+      - uses: actions/upload-artifact@v4
+        with: { name: macos-build, path: dist/* }
+
+  release:
+    needs: [viewer, dba2mp4-macos]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Checksum
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

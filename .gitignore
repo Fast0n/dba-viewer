@@ -1,0 +1,10 @@
+# backup video (dati personali: non vanno mai nel repository)
+*.dba
+*.av
+*.mp4
+*.h264
+# build
+dist/
+*.exe
+/dba-viewer
+tools/dba2mp4/dba2mp4

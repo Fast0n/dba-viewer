@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DBA Viewer</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%2310b2e8'/><path d='M4 4h5a3 3 0 0 1 0 6H6v2H4z' fill='white'/></svg>">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+  :root{
+    --pri:#10b2e8; --sec:#0200a0; --acc:#0277bd; --ok:#1a9c50; --err:#d32f2f; --warn:#e65100;
+    --bg:#f0f4f8; --card:#fff; --el:#f7f9fb; --bd:rgba(0,80,160,.12);
+  }
+  body{background:var(--bg);font-family:Inter,system-ui,sans-serif;font-size:14px;color:#14213d}
+  .mono{font-family:"JetBrains Mono",monospace}
+  .top{background:linear-gradient(90deg,var(--sec),var(--acc));color:#fff;padding:.6rem 1rem}
+  .top .logo{width:30px;height:30px;border-radius:6px;background:var(--pri);display:grid;place-items:center;font-weight:700}
+  .pan{background:var(--card);border:1px solid var(--bd);border-radius:10px;box-shadow:0 2px 10px rgba(0,40,100,.06);overflow:hidden}
+  .pan-h{background:linear-gradient(90deg,var(--sec),var(--acc));color:#fff;padding:.5rem .8rem;font-weight:600;display:flex;align-items:center;gap:.5rem}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--pri);box-shadow:0 0 0 0 rgba(16,178,232,.7);animation:pulse 1.8s infinite}
+  .dot.on{background:#4ade80}
+  @keyframes pulse{70%{box-shadow:0 0 0 7px rgba(16,178,232,0)}100%{box-shadow:0 0 0 0 rgba(16,178,232,0)}}
+  .pan-b{padding:.8rem}
+  .btn,.form-select,.form-control{border-radius:6px}
+  .btn-pri{background:var(--pri);border-color:var(--pri);color:#fff}
+  .btn-pri:hover{background:var(--acc);border-color:var(--acc);color:#fff}
+  .btn-el{background:var(--el);border:1px solid var(--bd);color:var(--sec)}
+  .btn-el:hover{background:#e6eef6}
+  .file{display:flex;align-items:center;gap:.6rem;padding:.55rem .7rem;border:1px solid var(--bd);border-radius:6px;background:var(--el);cursor:pointer;margin-bottom:.4rem}
+  .file:hover,.file.act{border-color:var(--pri);background:#e8f7fd}
+  .file small{color:#5b6b82}
+  .stage{position:relative;background:#000;border-radius:6px;overflow:hidden}
+  #cv{display:block;width:100%;aspect-ratio:4/3;background:#000}
+  .ov{position:absolute;left:.5rem;top:.5rem;background:rgba(2,0,80,.65);color:#fff;border-radius:6px;padding:.25rem .5rem;font-size:13px}
+  .ov2{left:auto;right:.5rem}
+  .buf{position:absolute;inset:0;display:none;place-items:center;color:#fff;background:rgba(0,0,0,.25)}
+  .buf.on{display:grid}
+  #tl{width:100%}
+  #sg{display:block;width:100%;height:46px;background:var(--el);border:1px solid var(--bd);border-radius:6px;cursor:pointer}
+  #map{height:420px;border-radius:6px}
+  .kv{display:grid;grid-template-columns:repeat(2,1fr);gap:.5rem}
+  .kv div{background:var(--el);border:1px solid var(--bd);border-radius:6px;padding:.45rem .6rem}
+  .kv b{display:block;font-size:11px;font-weight:600;color:#5b6b82;text-transform:uppercase;letter-spacing:.03em}
+  .kv span{font-size:15px}
+  .bus{background:var(--sec);color:#fff;border:2px solid #fff;border-radius:50%;width:30px!important;height:30px!important;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+  .empty{color:#5b6b82;text-align:center;padding:2rem 1rem}
+  @media(max-width:1199.98px){#infoPan{display:none!important}}
+  @media(max-width:1100px){#map{height:360px}}
+  @media(max-width:720px){body{font-size:13px}.pan-b{padding:.6rem}#map{height:300px}.kv span{font-size:14px}}
+  @media(max-width:400px){.top h1{font-size:1rem}.kv span{font-size:13px}}
+  @media(max-width:330px){.kv{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div class="top d-flex align-items-center gap-2">
+  <div class="logo">D</div>
+  <h1 class="h5 m-0 fw-semibold">DBA Viewer</h1>
+  <span class="badge text-bg-light mono ms-1" id="ver"></span>
+  <span class="ms-auto small d-none d-md-inline opacity-75 mono text-truncate" style="max-width:50%" id="dir"></span>
+</div>
+
+<div class="container-fluid py-3">
+  <div class="row g-3">
+
+    <!-- Elenco file -->
+    <div class="col-12 col-xl-3">
+      <div class="pan">
+        <div class="pan-h"><span class="dot on"></span>Backup<span class="ms-auto small opacity-75" id="nfile"></span></div>
+        <div class="pan-b">
+          <div id="files"><div class="empty"><div class="spinner-border spinner-border-sm"></div></div></div>
+          <div class="small text-secondary mt-2"><i class="bi bi-info-circle"></i> Copia i file <span class="mono">.dba</span> nella cartella indicata: l'elenco si aggiorna da solo.</div>
+        </div>
+      </div>
+      <div class="pan mt-3 d-none" id="infoPan">
+        <div class="pan-h"><span class="dot"></span>Dettagli</div>
+        <div class="pan-b small" id="info"></div>
+      </div>
+    </div>
+
+    <!-- Video -->
+    <div class="col-12 col-lg-7 col-xl-5">
+      <div class="pan">
+        <div class="pan-h"><span class="dot" id="dotV"></span><span id="vTitle">Video</span>
+          <select class="form-select form-select-sm ms-auto w-auto d-none" id="cam"></select>
+        </div>
+        <div class="pan-b">
+          <div id="noSupport" class="alert alert-warning d-none small mb-2"></div>
+          <div class="stage">
+            <canvas id="cv" width="768" height="576"></canvas>
+            <div class="ov mono" id="ovT">--/--/---- --:--:--</div>
+            <div class="ov ov2 mono" id="ovS">-- km/h</div>
+            <div class="buf" id="buf"><div class="spinner-border"></div></div>
+          </div>
+
+          <input type="range" class="form-range mt-2" id="tl" min="0" max="1000" step="1" value="0" disabled>
+          <div class="d-flex justify-content-between small mono text-secondary"><span id="tA">00:00:00</span><span id="tB">00:00:00</span></div>
+
+          <div class="d-flex flex-wrap gap-1 mt-2 align-items-center">
+            <button class="btn btn-el btn-sm" id="bBack" title="-10 s (Shift+←)"><i class="bi bi-skip-backward-fill"></i></button>
+            <button class="btn btn-el btn-sm" id="bPrev" title="Frame precedente (,)"><i class="bi bi-chevron-left"></i></button>
+            <button class="btn btn-pri btn-sm px-3" id="bPlay" title="Play/Pausa (spazio)"><i class="bi bi-play-fill"></i></button>
+            <button class="btn btn-el btn-sm" id="bNext" title="Frame successivo (.)"><i class="bi bi-chevron-right"></i></button>
+            <button class="btn btn-el btn-sm" id="bFwd" title="+10 s (Shift+→)"><i class="bi bi-skip-forward-fill"></i></button>
+            <select class="form-select form-select-sm w-auto" id="rate" title="Velocità">
+              <option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option>
+              <option value="4">4×</option><option value="8">8×</option><option value="16">16×</option><option value="32">32×</option>
+            </select>
+            <button class="btn btn-el btn-sm ms-auto" id="bShot" title="Salva fotogramma"><i class="bi bi-camera"></i></button>
+            <button class="btn btn-el btn-sm" id="bFull" title="Schermo intero"><i class="bi bi-arrows-fullscreen"></i></button>
+          </div>
+
+          <div class="small text-secondary mt-3 mb-1"><i class="bi bi-speedometer2"></i> Velocità lungo il percorso (clic per spostarti)</div>
+          <canvas id="sg"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Posizione -->
+    <div class="col-12 col-lg-5 col-xl-4">
+      <div class="pan">
+        <div class="pan-h"><span class="dot" id="dotG"></span>Posizione
+          <div class="form-check form-switch ms-auto mb-0 small"><input class="form-check-input" type="checkbox" id="follow" checked><label class="form-check-label" for="follow">Segui</label></div>
+        </div>
+        <div class="pan-b">
+          <div id="map"></div>
+          <div class="kv mt-2">
+            <div><b>Data e ora</b><span class="mono" id="kT">—</span></div>
+            <div><b>Velocità</b><span class="mono" id="kS">—</span></div>
+            <div><b>Latitudine</b><span class="mono" id="kLa">—</span></div>
+            <div><b>Longitudine</b><span class="mono" id="kLo">—</span></div>
+            <div><b>Direzione</b><span class="mono" id="kC">—</span></div>
+            <div><b>Altitudine</b><span class="mono" id="kA">—</span></div>
+          </div>
+          <div class="d-flex flex-wrap gap-1 mt-2">
+            <button class="btn btn-el btn-sm" id="bCopy"><i class="bi bi-clipboard"></i> Copia coordinate</button>
+            <a class="btn btn-el btn-sm" id="bMaps" target="_blank" rel="noopener"><i class="bi bi-geo-alt"></i> Google Maps</a>
+            <a class="btn btn-el btn-sm" id="bGpx"><i class="bi bi-download"></i> GPX</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 d-xl-none">
+      <div class="pan d-none" id="infoPan2">
+        <div class="pan-h"><span class="dot"></span>Dettagli</div>
+        <div class="pan-b small" id="info2"></div>
+      </div>
+    </div>
+
+  </div>
+  <div class="text-center small text-secondary mt-3">DBA Viewer · lettura locale dei backup HydraIP · nessun dato lascia questo computer (tranne le mappe OpenStreetMap)</div>
+</div>
+
+<div class="toast-container position-fixed bottom-0 end-0 p-3"><div class="toast text-bg-dark" id="toast"><div class="toast-body" id="toastB"></div></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const fmtIT = new Intl.DateTimeFormat('it-IT',{timeZone:'Europe/Rome',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const fData = ms => fmtIT.format(new Date(ms)).replace(',', '');
+const fDur = ms => { ms=Math.max(0,ms); const s=Math.floor(ms/1000); return [s/3600|0,(s/60|0)%60,s%60].map(x=>String(x).padStart(2,'0')).join(':'); };
+const fByte = b => b>1e9 ? (b/1e9).toFixed(2)+' GB' : (b/1e6).toFixed(1)+' MB';
+const toast = m => { $('toastB').textContent=m; bootstrap.Toast.getOrCreateInstance($('toast'),{delay:2500}).show(); };
+const bussola = c => ['N','NE','E','SE','S','SO','O','NO'][Math.round(((c%360)+360)%360/45)%8];
+
+// ------------------------------------------------------------------ stato
+const S = {
+  file:null, meta:null, v:0, vt:null,       // file, metadati, traccia video
+  t0:0, t1:0, t:0,                          // inizio/fine/istante corrente (ms epoca)
+  playing:false, rate:1, wall:0,
+  dec:null, gen:0, enc:[], frames:[], next:0, fetching:false, target:0, keyOnly:false,
+  drawnTs:-1, needDraw:false,
+  gps:[], lastUi:0
+};
+
+// ------------------------------------------------------------------ elenco file (aggiornamento continuo)
+let firma = '';
+async function caricaFile(){
+  try{
+    const r = await fetch('api/files'); const d = await r.json();
+    $('ver').textContent = d.versione; $('dir').textContent = d.cartella; $('dir').title = d.cartella;
+    $('nfile').textContent = d.file.length + ' file';
+    const f = JSON.stringify(d.file); if (f === firma) return; firma = f;
+    $('files').innerHTML = d.file.length ? '' : '<div class="empty"><i class="bi bi-inbox fs-3 d-block"></i>Nessun file .dba nella cartella</div>';
+    for (const x of d.file){
+      const el = document.createElement('div');
+      el.className = 'file' + (x.nome===S.file?' act':''); el.dataset.n = x.nome;
+      el.innerHTML = `<i class="bi bi-camera-video fs-5" style="color:var(--acc)"></i><div class="text-truncate"><div class="fw-semibold text-truncate"></div><small>${fByte(x.byte)} · ${fData(Date.parse(x.modificato))}</small></div>`;
+      el.querySelector('.fw-semibold').textContent = x.nome;
+      el.onclick = () => apri(x.nome);
+      $('files').appendChild(el);
+    }
+  }catch(e){ $('files').innerHTML = '<div class="empty text-danger">Server non raggiungibile</div>'; }
+}
+
+// ------------------------------------------------------------------ mappa
+const map = L.map('map',{zoomControl:true}).setView([41.9,12.5],6);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
+let traccia=null, mk=null, mkA=null, mkB=null;
+const busIcon = c => L.divIcon({className:'',html:`<div class="bus" style="transform:rotate(${c||0}deg)"><i class="bi bi-arrow-up-short fs-5"></i></div>`,iconSize:[30,30],iconAnchor:[15,15]});
+
+function disegnaTraccia(){
+  [traccia,mk,mkA,mkB].forEach(x=>x&&map.removeLayer(x));
+  traccia=mk=mkA=mkB=null;
+  if (!S.gps.length){ $('dotG').classList.remove('on'); return; }
+  const ll = S.gps.map(p=>[p.la,p.lo]);
+  traccia = L.polyline(ll,{color:'#0277bd',weight:4,opacity:.85}).addTo(map);
+  traccia.on('click', e => vaiAlPunto(e.latlng));
+  mkA = L.circleMarker(ll[0],{radius:6,color:'#1a9c50',fillOpacity:1}).bindTooltip('Inizio').addTo(map);
+  mkB = L.circleMarker(ll[ll.length-1],{radius:6,color:'#d32f2f',fillOpacity:1}).bindTooltip('Fine').addTo(map);
+  mk = L.marker(ll[0],{icon:busIcon(0),zIndexOffset:1000}).addTo(map);
+  map.fitBounds(traccia.getBounds(),{padding:[20,20]});
+  $('dotG').classList.add('on');
+}
+function vaiAlPunto(ll){
+  let best=0, bd=Infinity;
+  S.gps.forEach((p,i)=>{ const d=(p.la-ll.lat)**2+((p.lo-ll.lng)*Math.cos(p.la*Math.PI/180))**2; if(d<bd){bd=d;best=i;} });
+  seek(S.gps[best].t);
+}
+// posizione interpolata all'istante t
+function gpsAt(t){
+  const g=S.gps; if(!g.length) return null;
+  if (t<=g[0].t) return g[0]; if (t>=g[g.length-1].t) return g[g.length-1];
+  let lo=0, hi=g.length-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(g[m].t<=t) lo=m; else hi=m; }
+  const a=g[lo], b=g[hi], k=(t-a.t)/(b.t-a.t||1);
+  let dc=b.co-a.co; if(dc>180) dc-=360; if(dc<-180) dc+=360;
+  return {t, la:a.la+(b.la-a.la)*k, lo:a.lo+(b.lo-a.lo)*k, al:a.al+(b.al-a.al)*k, sp:a.sp+(b.sp-a.sp)*k, co:(a.co+dc*k+360)%360};
+}
+
+// ------------------------------------------------------------------ grafico velocità
+function grafico(){
+  const c=$('sg'), r=c.getBoundingClientRect(), dpr=devicePixelRatio||1;
+  c.width=r.width*dpr; c.height=r.height*dpr;
+  const x=c.getContext('2d'); x.scale(dpr,dpr); x.clearRect(0,0,r.width,r.height);
+  if(!S.gps.length || S.t1<=S.t0) return;
+  const max=Math.max(10,...S.gps.map(p=>p.sp)), W=r.width, H=r.height, X=t=>(t-S.t0)/(S.t1-S.t0)*W;
+  x.beginPath(); x.moveTo(0,H);
+  for(const p of S.gps) if(p.t>=S.t0&&p.t<=S.t1) x.lineTo(X(p.t),H-2-p.sp/max*(H-6));
+  x.lineTo(W,H); x.closePath(); x.fillStyle='rgba(16,178,232,.25)'; x.fill(); x.strokeStyle='#0277bd'; x.lineWidth=1.2; x.stroke();
+  x.fillStyle='#5b6b82'; x.font='10px JetBrains Mono'; x.fillText(Math.round(max)+' km/h',4,11);
+  x.fillStyle='#d32f2f'; x.fillRect(X(S.t)-1,0,2,H);
+}
+$('sg').onclick = e => { const r=$('sg').getBoundingClientRect(); seek(S.t0+(e.clientX-r.left)/r.width*(S.t1-S.t0)); };
+addEventListener('resize', grafico);
+
+// ------------------------------------------------------------------ decodifica video (WebCodecs, direttamente dal .dba)
+const cv=$('cv'), ctx=cv.getContext('2d');
+const tsOf = f => f.timestamp/1000 + S.t0v;   // timestamp in µs relativo all'inizio video -> ms epoca
+
+function nuovoDecoder(){
+  if (S.dec && S.dec.state!=='closed') try{ S.dec.close(); }catch(e){}
+  const gen = S.gen;
+  S.dec = new VideoDecoder({
+    output: f => {
+      if (gen!==S.gen || tsOf(f) < S.target-60){ f.close(); return; }
+      S.frames.push(f);
+    },
+    error: e => { console.warn('decoder', e); if(gen===S.gen) setTimeout(()=>seek(S.t),200); }
+  });
+  S.dec.configure({codec:S.vt.codec, codedWidth:S.vt.w, codedHeight:S.vt.h, optimizeForLatency:true});
+}
+
+async function prendiGop(){
+  if (S.fetching || !S.vt || S.next>=S.vt.gop.length) return;
+  S.fetching = true; const gen=S.gen, i=S.next++;
+  try{
+    const r = await fetch(`api/gop?f=${encodeURIComponent(S.file)}&v=${S.v}&i=${i}${S.keyOnly?'&k=1':''}`);
+    const buf = await r.arrayBuffer(); if (gen!==S.gen) return;
+    const dv = new DataView(buf), n = dv.getUint32(0,true), base = 4+16*n;
+    for (let k=0;k<n;k++){
+      const t=dv.getFloat64(4+16*k,true), o=dv.getUint32(12+16*k,true), l=dv.getUint32(16+16*k,true);
+      S.enc.push({type:k===0?'key':'delta', t, data:new Uint8Array(buf,base+o,l)});
+    }
+  }catch(e){ console.warn(e); }
+  finally{ if (gen===S.gen) S.fetching=false; }
+}
+
+function pompa(){
+  if (!S.dec || S.dec.state!=='configured') return;
+  // tiene pochi frame decodificati in memoria (i decoder hardware hanno pool piccoli)
+  while (S.enc.length && S.frames.length + S.dec.decodeQueueSize < 10){
+    const c=S.enc.shift();
+    S.dec.decode(new EncodedVideoChunk({type:c.type, timestamp:Math.round((c.t-S.t0v)*1000), data:c.data}));
+  }
+  if (S.enc.length < 60) prendiGop();
+}
+
+function seek(t){
+  t = Math.min(Math.max(t,S.t0),S.t1); S.t=t;
+  if (!S.vt){ S.needDraw=true; return; }
+  S.gen++; S.target=t; S.enc=[]; S.frames.forEach(f=>f.close()); S.frames=[]; S.fetching=false; S.drawnTs=-1;
+  // indice del GOP che contiene t
+  const g=S.vt.gop; let lo=0, hi=g.length-1, i=0;
+  while(lo<=hi){ const m=(lo+hi)>>1; if(g[m]<=t){ i=m; lo=m+1; } else hi=m-1; }
+  S.next=i; S.needDraw=true;
+  nuovoDecoder(); pompa();
+}
+
+function disegna(f){
+  ctx.drawImage(f,0,0,cv.width,cv.height); S.drawnTs=tsOf(f);
+}
+
+// ------------------------------------------------------------------ ciclo principale
+function ciclo(now){
+  requestAnimationFrame(ciclo);
+  if (!S.meta) return;
+  const dt = S.wall ? now-S.wall : 0; S.wall = now;
+  if (S.vt){
+    pompa();
+    const fr=S.frames;
+    // buffering: niente frame pronti mentre si riproduce
+    const attesa = S.playing && !fr.length && S.t < S.vt.fine;
+    $('buf').classList.toggle('on', attesa && (S.enc.length===0));
+    if (S.playing && !attesa) S.t += dt*S.rate;
+    // scarta i frame superati, mostra l'ultimo raggiunto
+    while (fr.length>1 && tsOf(fr[1]) <= S.t){ fr.shift().close(); }
+    if (fr.length && (tsOf(fr[0]) <= S.t || S.needDraw)){
+      if (tsOf(fr[0]) !== S.drawnTs) disegna(fr[0]);
+      if (S.needDraw){ S.needDraw=false; if(!S.playing) S.t=Math.max(S.t, tsOf(fr[0])); }
+    }
+  } else if (S.playing) S.t += dt*S.rate;
+  if (S.t >= S.t1){ S.t=S.t1; if(S.playing) play(false); }
+  if (now - S.lastUi > 120){ S.lastUi=now; aggiornaUi(); }
+}
+
+function aggiornaUi(){
+  const p = gpsAt(S.t);
+  $('ovT').textContent = fData(S.t); $('kT').textContent = fData(S.t);
+  $('tA').textContent = fDur(S.t-S.t0); $('tB').textContent = fDur(S.t1-S.t0);
+  if (!trascina) $('tl').value = Math.round((S.t-S.t0)/(S.t1-S.t0||1)*1000);
+  if (p){
+    $('ovS').textContent = Math.round(p.sp)+' km/h'; $('kS').textContent = p.sp.toFixed(1)+' km/h';
+    $('kLa').textContent = p.la.toFixed(6); $('kLo').textContent = p.lo.toFixed(6);
+    $('kC').textContent = Math.round(p.co)+'° '+bussola(p.co); $('kA').textContent = p.al.toFixed(1)+' m';
+    $('bMaps').href = `https://www.google.com/maps?q=${p.la.toFixed(6)},${p.lo.toFixed(6)}`;
+    if (mk){ mk.setLatLng([p.la,p.lo]); mk.setIcon(busIcon(p.co));
+      if ($('follow').checked && !map.getBounds().pad(-0.25).contains([p.la,p.lo])) map.panTo([p.la,p.lo],{animate:true}); }
+  }
+  grafico();
+}
+
+// ------------------------------------------------------------------ apertura di un backup
+async function apri(nome){
+  play(false);
+  document.querySelectorAll('.file').forEach(e=>e.classList.toggle('act',e.dataset.n===nome));
+  $('buf').classList.add('on');
+  try{
+    const r = await fetch('api/open?f='+encodeURIComponent(nome)); const d = await r.json();
+    if (!r.ok) throw new Error(d.errore||'errore');
+    S.file=nome; S.meta=d; S.gps=d.gps||[];
+    history.replaceState(null,'','?f='+encodeURIComponent(nome));
+    $('cam').innerHTML = (d.video||[]).map((v,i)=>`<option value="${i}">${v.nome.replace(/</g,'&lt;')}</option>`).join('');
+    $('cam').classList.toggle('d-none', (d.video||[]).length<2);
+    $('bGpx').href = 'api/gpx?f='+encodeURIComponent(nome); $('bGpx').classList.toggle('disabled',!S.gps.length);
+    disegnaTraccia();
+    await sceltaCamera(0);
+    infoPannello();
+  }catch(e){ toast('Impossibile aprire il file: '+e.message); }
+  finally{ $('buf').classList.remove('on'); }
+}
+
+async function sceltaCamera(i){
+  const d=S.meta; S.v=i; S.vt=(d.video||[])[i]||null;
+  if (S.vt && !(await supporta(S.vt))) S.vt=null;
+  if (S.vt){ S.t0v=S.vt.inizio; S.t0=S.vt.inizio; S.t1=S.vt.fine; $('vTitle').textContent=S.vt.nome; $('dotV').classList.add('on'); }
+  else if (S.gps.length){ S.t0v=S.gps[0].t; S.t0=S.gps[0].t; S.t1=S.gps[S.gps.length-1].t; $('dotV').classList.remove('on'); ctx.fillStyle='#000'; ctx.fillRect(0,0,cv.width,cv.height); }
+  $('tl').disabled=false;
+  seek(S.t0);
+}
+
+async function supporta(v){
+  const msg = 'Questo browser non decodifica il video H.264 dal file. Usa Chrome, Edge (consigliati), Safari 16.4+ o Firefox 130+. Mappa e GPS funzionano comunque.';
+  if (!('VideoDecoder' in window)){ $('noSupport').textContent=msg; $('noSupport').classList.remove('d-none'); return false; }
+  try{ const s=await VideoDecoder.isConfigSupported({codec:v.codec,codedWidth:v.w,codedHeight:v.h}); if(!s.supported) throw 0; }
+  catch(e){ $('noSupport').textContent=msg; $('noSupport').classList.remove('d-none'); return false; }
+  $('noSupport').classList.add('d-none'); return true;
+}
+
+function infoPannello(){
+  const d=S.meta, v=S.vt, righe=[
+    ['File', d.file], ['Dimensione', fByte(d.byte)],
+    ['Registrazione', v ? fData(v.inizio)+' → '+fData(v.fine).slice(11) : '—'],
+    ['Durata', v ? fDur(v.fine-v.inizio) : '—'],
+    ['Video', v ? `${v.w}×${v.h} · ${v.frame.toLocaleString('it-IT')} frame · ${(v.frame/((v.fine-v.inizio)/1000)).toFixed(1)} fps` : 'assente'],
+    ['GPS', S.gps.length ? S.gps.length.toLocaleString('it-IT')+' punti · '+(d.gpsNome||'') : 'assente'],
+    ['Esportato', d.creato ? fData(Date.parse(d.creato)) : '—'],
+    ['Sorgente', d.utente||'—']
+  ];
+  for (const id of ['info','info2']){
+    $(id).innerHTML = righe.map(([k])=>`<div class="d-flex gap-2 py-1 border-bottom"><span class="text-secondary" style="min-width:95px">${k}</span><span class="mono text-break"></span></div>`).join('');
+    [...$(id).querySelectorAll('.mono')].forEach((el,i)=>el.textContent=righe[i][1]);
+  }
+  $('infoPan').classList.remove('d-none'); $('infoPan2').classList.remove('d-none');
+}
+
+// ------------------------------------------------------------------ comandi
+function play(on){
+  if (on===undefined) on=!S.playing;
+  if (on && S.t>=S.t1) seek(S.t0);
+  S.playing=on && !!S.meta; S.wall=0;
+  $('bPlay').innerHTML = S.playing ? '<i class="bi bi-pause-fill"></i>' : '<i class="bi bi-play-fill"></i>';
+}
+function setRate(r){
+  S.rate=r; const k = r>=8;      // da 8× in su: solo fotogrammi chiave
+  if (k!==S.keyOnly){ S.keyOnly=k; seek(S.t); }
+}
+function frame(dir){
+  play(false);
+  if (dir>0 && S.frames.length>1){ S.t=tsOf(S.frames[1]); }
+  else seek(S.t + dir*(1000/12));
+}
+let trascina=false, tSeek=0;
+$('tl').addEventListener('input', ()=>{ trascina=true; const t=S.t0+$('tl').value/1000*(S.t1-S.t0); S.t=t;
+  const n=performance.now(); if(n-tSeek>180){ tSeek=n; seek(t);} });
+$('tl').addEventListener('change', ()=>{ trascina=false; seek(S.t0+$('tl').value/1000*(S.t1-S.t0)); });
+$('bPlay').onclick=()=>play(); $('bBack').onclick=()=>seek(S.t-10000); $('bFwd').onclick=()=>seek(S.t+10000);
+$('bPrev').onclick=()=>frame(-1); $('bNext').onclick=()=>frame(1);
+$('rate').onchange=e=>setRate(+e.target.value);
+$('cam').onchange=e=>sceltaCamera(+e.target.value);
+$('bFull').onclick=()=>{ const s=document.querySelector('.stage'); document.fullscreenElement?document.exitFullscreen():s.requestFullscreen(); };
+$('bShot').onclick=()=>{ cv.toBlob(b=>{ const a=document.createElement('a'); a.href=URL.createObjectURL(b);
+  a.download=`${(S.file||'frame').replace(/\.dba$/i,'')}_${fData(S.t).replace(/[\/: ]/g,'-')}.png`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); }); };
+$('bCopy').onclick=async()=>{ const p=gpsAt(S.t); if(!p) return; const s=`${p.la.toFixed(6)}, ${p.lo.toFixed(6)}`;
+  try{ await navigator.clipboard.writeText(s); toast('Copiato: '+s); }catch(e){ toast(s); } };
+addEventListener('keydown', e=>{
+  if (['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName) && e.target.type!=='range') return;
+  if (e.code==='Space'){ e.preventDefault(); play(); }
+  else if (e.key==='ArrowRight'){ e.preventDefault(); seek(S.t+(e.shiftKey?10000:5000)); }
+  else if (e.key==='ArrowLeft'){ e.preventDefault(); seek(S.t-(e.shiftKey?10000:5000)); }
+  else if (e.key==='.') frame(1); else if (e.key===',') frame(-1);
+});
+
+// ------------------------------------------------------------------ avvio
+caricaFile(); setInterval(caricaFile, 4000);
+requestAnimationFrame(ciclo);
+const q = new URLSearchParams(location.search).get('f'); if (q) apri(q);
+</script>
+</body>
+</html>
