@@ -101,7 +101,7 @@ Gli eseguibili per Windows, Linux e macOS sono nelle [Releases](../../releases/l
 
 ## Compilazione
 
-Requisiti: Go 1.22+ (viewer), g++/clang con C++17 (dba2mp4).
+Requisiti: Go 1.24+ (viewer), g++/clang con C++17 (dba2mp4).
 
 ```bash
 ./build.sh            # crea tutto in dist/

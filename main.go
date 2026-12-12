@@ -109,7 +109,9 @@ func backup(nome string) (*dba.Backup, error) {
 		if b.Size == st.Size() && b.ModTime.Equal(st.ModTime()) {
 			return b, nil
 		}
-		b.Close()
+		// Niente Close qui: altre richieste potrebbero ancora leggere dal vecchio
+		// backup (es. un GOP in download). Il file viene chiuso dal finalizer di
+		// os.File quando non e' piu' referenziato.
 		delete(cache, p)
 	}
 	b, err := dba.Open(p)
@@ -253,6 +255,26 @@ func pagina(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(d)
 }
 
+// Protezione DNS rebinding: con ascolto su loopback accetta solo richieste
+// indirizzate a localhost, cosi' una pagina web esterna non puo' leggere i
+// backup tramite il server locale.
+func soloLocale(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		host = strings.Trim(host, "[]")
+		if !strings.EqualFold(host, "localhost") {
+			if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+				http.Error(w, "host non consentito", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // ---------------------------------------------------------------- main
 
 func main() {
@@ -314,5 +336,13 @@ func main() {
 	if !*noBrowser {
 		go func() { time.Sleep(300 * time.Millisecond); apriBrowser(u) }()
 	}
-	log.Fatal(http.Serve(ln, mux))
+	var handler http.Handler = mux
+	if ip := net.ParseIP(*listen); *listen == "localhost" || (ip != nil && ip.IsLoopback()) {
+		handler = soloLocale(mux)
+	}
+	srv := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	log.Fatal(srv.Serve(ln))
 }

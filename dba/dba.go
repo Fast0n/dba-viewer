@@ -120,7 +120,13 @@ func readTar(f *os.File) (map[string]entry, error) {
 			name = cstr(h[345:500]) + "/" + name
 		}
 		data := pos + 512
+		if sz < 0 {
+			return nil, errors.New("intestazione tar non valida")
+		}
 		if typ == 'L' {
+			if sz > 1<<16 { // nome lungo GNU: con un file corrotto eviterebbe allocazioni enormi
+				return nil, errors.New("nome lungo tar non valido")
+			}
 			b := make([]byte, sz)
 			if _, err := f.ReadAt(b, data); err != nil {
 				return nil, err
