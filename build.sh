@@ -16,7 +16,8 @@ if command -v x86_64-w64-mingw32-g++ >/dev/null; then
   x86_64-w64-mingw32-g++ -O3 -std=c++17 -municode -static -s -o dist/dba2mp4-windows-amd64.exe tools/dba2mp4/dba2mp4.cpp
 fi
 if [ "$(uname -s)" = Linux ]; then
-  echo "dba2mp4 linux/$(uname -m)"
-  g++ -O3 -std=c++17 -static -s -o "dist/dba2mp4-linux-amd64" tools/dba2mp4/dba2mp4.cpp
+  case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=amd64 ;; esac
+  echo "dba2mp4 linux/$arch"
+  g++ -O3 -std=c++17 -static -s -o "dist/dba2mp4-linux-$arch" tools/dba2mp4/dba2mp4.cpp
 fi
 ls -l dist
